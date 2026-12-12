@@ -1,1 +1,1 @@
-gunicorn -w 4 -k uvicorn.workers.UvicornH11Worker main:app
+gunicorn -w 1 -k uvicorn.workers.UvicornH11Worker main:app
