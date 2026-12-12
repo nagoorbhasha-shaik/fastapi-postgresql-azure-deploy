@@ -1,3 +1,67 @@
+import os
+from typing import List
+from urllib.parse import quote
+
+import databases
+import sqlalchemy
+from fastapi import FastAPI, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from pydantic import BaseModel
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.schema import CreateTable
+
+
+host_server = os.environ.get("host_server", "localhost")
+db_server_port = os.environ.get("db_server_port", "5432")
+database_name = os.environ.get("database_name", "fastapi")
+db_username = quote(os.environ.get("db_username", "postgres"), safe="")
+db_password = quote(os.environ.get("db_password", "secret"), safe="")
+ssl_mode = os.environ.get("ssl_mode", "prefer")
+DATABASE_URL = (
+    f"postgresql://{db_username}:{db_password}@{host_server}:{db_server_port}/"
+    f"{database_name}"
+)
+
+database = databases.Database(
+    DATABASE_URL, min_size=1, max_size=3, ssl=ssl_mode
+)
+
+metadata = sqlalchemy.MetaData()
+
+notes = sqlalchemy.Table(
+    "notes",
+    metadata,
+    sqlalchemy.Column("id", sqlalchemy.Integer, primary_key=True),
+    sqlalchemy.Column("text", sqlalchemy.String),
+    sqlalchemy.Column("completed", sqlalchemy.Boolean),
+)
+
+class NoteIn(BaseModel):
+    text: str
+    completed: bool
+
+class Note(BaseModel):
+    id: int
+    text: str
+    completed: bool
+
+app = FastAPI(title="REST API using FastAPI PostgreSQL Async EndPoints")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"]
+)
+app.add_middleware(GZipMiddleware)
+
+@app.on_event("startup")
+async def startup():
+    await database.connect()
+    try:
+        async with database.transaction():
             # Serialize table creation when multiple workers start together.
             await database.execute(
                 "SELECT pg_advisory_xact_lock(hashtext(current_schema()), hashtext('notes'))"
@@ -39,4 +103,3 @@ async def delete_note(note_id: int):
     query = notes.delete().where(notes.c.id == note_id)
     await database.execute(query)
     return {"message": "Note with id: {} deleted successfully!".format(note_id)}
-
