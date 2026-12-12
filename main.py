@@ -46,8 +46,7 @@ class Note(BaseModel):
     text: str
     completed: bool
 
-app = FastAPI(title="REST API2 using FastAPI PostgreSQL Async EndPoints")
-
+app = FastAPI(title="REST API using FastAPI PostgreSQL Async EndPoints")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],

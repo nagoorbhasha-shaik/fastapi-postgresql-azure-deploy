@@ -8,3 +8,4 @@ pydantic==1.10.26
 SQLAlchemy==1.4.54
 starlette==0.13.6
 uvicorn==0.13.3
+websockets==8.1
