@@ -48,10 +48,7 @@ async def lifespan(app: FastAPI):
     yield
     await engine.dispose()
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    yield
-    await engine.dispose()
+
 
 class NoteIn(BaseModel):
     text: str
@@ -63,6 +60,7 @@ class Note(BaseModel):
     completed: bool
 
 app = FastAPI(title="REST API using FastAPI PostgreSQL Async EndPoints",lifespan=lifespan)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
