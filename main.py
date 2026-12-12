@@ -1,78 +1,12 @@
-from typing import List
-import databases
-import sqlalchemy
-from fastapi import FastAPI, status
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
-from pydantic import BaseModel
-import os
-import urllib
-from sqlalchemy.ext.asyncio import create_async_engine
-from contextlib import asynccontextmanager
-
-
-#DATABASE_URL = "sqlite:///./test.db"
-
-host_server = os.environ.get('host_server', 'localhost')
-db_server_port = urllib.parse.quote_plus(str(os.environ.get('db_server_port', '5432')))
-database_name = os.environ.get('database_name', 'fastapi')
-db_username = urllib.parse.quote_plus(str(os.environ.get('db_username', 'postgres')))
-db_password = urllib.parse.quote_plus(str(os.environ.get('db_password', 'secret')))
-ssl_mode = urllib.parse.quote_plus(str(os.environ.get('ssl_mode','prefer')))
-DATABASE_URL = 'postgresql://{}:{}@{}:{}/{}?sslmode={}'.format(db_username, db_password, host_server, db_server_port, database_name, ssl_mode)
-
-database = Database(DATABASE_URL, min_size=1, max_size=3)
-
-metadata = sqlalchemy.MetaData()
-
-notes = sqlalchemy.Table(
-    "notes",
-    metadata,
-    sqlalchemy.Column("id", sqlalchemy.Integer, primary_key=True),
-    sqlalchemy.Column("text", sqlalchemy.String),
-    sqlalchemy.Column("completed", sqlalchemy.Boolean),
-)
-
-engine = create_async_engine(
-    DATABASE_URL,
-    pool_size=5,          # Keep base connections low per worker
-    max_overflow=5,       # Allow small bursts (total max 10 per worker)
-    pool_timeout=30,      # Wait up to 30s for a free connection
-    pool_recycle=300,     # Close and refresh connections older than 5 mins
-    pool_pre_ping=True,   # Drop stale/broken connections automatically
-)
-metadata.create_all(engine)
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    yield
-    await engine.dispose()
-
-
-
-class NoteIn(BaseModel):
-    text: str
-    completed: bool
-
-class Note(BaseModel):
-    id: int
-    text: str
-    completed: bool
-
-app = FastAPI(title="REST API using FastAPI PostgreSQL Async EndPoints",lifespan=lifespan)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"]
-)
-app.add_middleware(GZipMiddleware)
-
-@app.on_event("startup")
-async def startup():
-    await database.connect()
+            # Serialize table creation when multiple workers start together.
+            await database.execute(
+                "SELECT pg_advisory_xact_lock(hashtext(current_schema()), hashtext('notes'))"
+            )
+            create_notes = CreateTable(notes, if_not_exists=True)
+            await database.execute(str(create_notes.compile(dialect=postgresql.dialect())))
+    except BaseException:
+        await database.disconnect()
+        raise
 
 @app.on_event("shutdown")
 async def shutdown():
@@ -105,3 +39,4 @@ async def delete_note(note_id: int):
     query = notes.delete().where(notes.c.id == note_id)
     await database.execute(query)
     return {"message": "Note with id: {} deleted successfully!".format(note_id)}
+
