@@ -30,9 +30,13 @@ notes = sqlalchemy.Table(
     sqlalchemy.Column("completed", sqlalchemy.Boolean),
 )
 
-engine = sqlalchemy.create_engine(
-    #DATABASE_URL, connect_args={"check_same_thread": False}
-    DATABASE_URL, pool_size=3, max_overflow=0
+engine = create_async_engine(
+    DATABASE_URL,
+    pool_size=5,          # Keep base connections low per worker
+    max_overflow=5,       # Allow small bursts (total max 10 per worker)
+    pool_timeout=30,      # Wait up to 30s for a free connection
+    pool_recycle=300,     # Close and refresh connections older than 5 mins
+    pool_pre_ping=True,   # Drop stale/broken connections automatically
 )
 metadata.create_all(engine)
 
