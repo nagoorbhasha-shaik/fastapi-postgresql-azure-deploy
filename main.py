@@ -7,6 +7,9 @@ from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel
 import os
 import urllib
+from sqlalchemy.ext.asyncio import create_async_engine
+from contextlib import asynccontextmanager
+
 
 #DATABASE_URL = "sqlite:///./test.db"
 
@@ -40,6 +43,16 @@ engine = create_async_engine(
 )
 metadata.create_all(engine)
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    yield
+    await engine.dispose()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    yield
+    await engine.dispose()
+
 class NoteIn(BaseModel):
     text: str
     completed: bool
@@ -49,7 +62,7 @@ class Note(BaseModel):
     text: str
     completed: bool
 
-app = FastAPI(title="REST API using FastAPI PostgreSQL Async EndPoints")
+app = FastAPI(title="REST API using FastAPI PostgreSQL Async EndPoints",lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
