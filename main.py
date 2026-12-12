@@ -1,24 +1,31 @@
+import os
 from typing import List
+from urllib.parse import quote
+
 import databases
 import sqlalchemy
 from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel
-import os
-import urllib
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.schema import CreateTable
 
-#DATABASE_URL = "sqlite:///./test.db"
 
-host_server = os.environ.get('host_server', 'localhost')
-db_server_port = urllib.parse.quote_plus(str(os.environ.get('db_server_port', '5432')))
-database_name = os.environ.get('database_name', 'fastapi')
-db_username = urllib.parse.quote_plus(str(os.environ.get('db_username', 'postgres')))
-db_password = urllib.parse.quote_plus(str(os.environ.get('db_password', 'secret')))
-ssl_mode = urllib.parse.quote_plus(str(os.environ.get('ssl_mode','prefer')))
-DATABASE_URL = 'postgresql://{}:{}@{}:{}/{}?sslmode={}'.format(db_username, db_password, host_server, db_server_port, database_name, ssl_mode)
+host_server = os.environ.get("host_server", "localhost")
+db_server_port = os.environ.get("db_server_port", "5432")
+database_name = os.environ.get("database_name", "fastapi")
+db_username = quote(os.environ.get("db_username", "postgres"), safe="")
+db_password = quote(os.environ.get("db_password", "secret"), safe="")
+ssl_mode = os.environ.get("ssl_mode", "prefer")
+DATABASE_URL = (
+    f"postgresql://{db_username}:{db_password}@{host_server}:{db_server_port}/"
+    f"{database_name}"
+)
 
-database = databases.Database(DATABASE_URL)
+database = databases.Database(
+    DATABASE_URL, min_size=1, max_size=3, ssl=ssl_mode
+)
 
 metadata = sqlalchemy.MetaData()
 
@@ -30,12 +37,6 @@ notes = sqlalchemy.Table(
     sqlalchemy.Column("completed", sqlalchemy.Boolean),
 )
 
-engine = sqlalchemy.create_engine(
-    #DATABASE_URL, connect_args={"check_same_thread": False}
-    DATABASE_URL, pool_size=3, max_overflow=0
-)
-metadata.create_all(engine)
-
 class NoteIn(BaseModel):
     text: str
     completed: bool
@@ -45,7 +46,8 @@ class Note(BaseModel):
     text: str
     completed: bool
 
-app = FastAPI(title="REST API using FastAPI PostgreSQL Async EndPoints")
+app = FastAPI(title="REST API2 using FastAPI PostgreSQL Async EndPoints")
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -58,6 +60,17 @@ app.add_middleware(GZipMiddleware)
 @app.on_event("startup")
 async def startup():
     await database.connect()
+    try:
+        async with database.transaction():
+            # Serialize table creation when multiple workers start together.
+            await database.execute(
+                "SELECT pg_advisory_xact_lock(hashtext(current_schema()), hashtext('notes'))"
+            )
+            create_notes = CreateTable(notes, if_not_exists=True)
+            await database.execute(str(create_notes.compile(dialect=postgresql.dialect())))
+    except BaseException:
+        await database.disconnect()
+        raise
 
 @app.on_event("shutdown")
 async def shutdown():
@@ -89,4 +102,4 @@ async def read_notes(note_id: int):
 async def delete_note(note_id: int):
     query = notes.delete().where(notes.c.id == note_id)
     await database.execute(query)
-    return {"message": "Note with id: {} deleted successfully!".format(note_id)}
+    return {"message": "Noteee with id: {} deleteddd successfully!".format(note_id)}
